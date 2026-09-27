@@ -24,7 +24,7 @@ export function getDigestAlgorithm(shortName?: string): string {
   }
 }
 
-export function getSigner(shortName?: string): crypto.Signer {
+export function getSigner(shortName?: string): crypto.Sign {
   switch (shortName) {
     case "sha1":
       return crypto.createSign("RSA-SHA1");

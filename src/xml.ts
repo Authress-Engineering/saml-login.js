@@ -2,6 +2,7 @@ import * as util from "util";
 import * as xmlCrypto from "xml-crypto";
 import * as xmlEnc from "xml-encryption";
 import * as xmldom from "@xmldom/xmldom";
+import * as xpathLib from "xpath";
 import * as xml2js from "xml2js";
 import * as xmsBuilder from "xmlbuilder";
 import { isValidSamlSigningOptions, SamlSigningOptions, XMLOutput } from "./types";
@@ -14,11 +15,12 @@ const selectXPath = <T extends SelectedValue>(
   node: Node,
   xpath: string
 ): T[] => {
-  const result = xmlCrypto.xpath(node, xpath);
-  if (!guard(result)) {
+  const result = xpathLib.select(xpath, node);
+  const values = (Array.isArray(result) ? result : [result]).filter((value): value is SelectedValue => value !== null);
+  if (!guard(values)) {
     throw new Error("invalid xpath return type");
   }
-  return result;
+  return values;
 };
 
 const attributesXPathTypeGuard = (values: SelectedValue[]): values is Attr[] => {
@@ -70,18 +72,14 @@ export const validateXmlSignatureForCert = (
   fullXml: string,
   currentNode: Element
 ): boolean => {
-  const sig = new xmlCrypto.SignedXml();
-  sig.keyInfoProvider = {
-    file: "",
-    getKeyInfo: () => "<X509Data></X509Data>",
-    getKey: () => Buffer.from(certPem),
-  };
+  const sig = new xmlCrypto.SignedXml({ publicCert: certPem });
   const signatureStr = normalizeNewlines(signature.toString());
   sig.loadSignature(signatureStr);
   // We expect each signature to contain exactly one reference to the top level of the xml we
   //   are validating, so if we see anything else, reject.
-  if (sig.references.length != 1) return false;
-  const refUri = sig.references[0].uri;
+  const references = sig.getReferences();
+  if (references.length != 1) return false;
+  const refUri = references[0].uri;
   const refId = refUri?.[0] === "#" ? refUri.substring(1) : refUri;
   // If we can't find the reference at the top level, reject
   const idAttribute = currentNode.getAttribute("ID") && "ID" || currentNode.getAttribute("Id") && "Id" || 'ID';
@@ -102,7 +100,13 @@ export const validateXmlSignatureForCert = (
   // normalize XML to replace XML-encoded carriage returns with actual carriage returns
   fullXml = normalizeXml(fullXml);
   fullXml = normalizeNewlines(fullXml);
-  return sig.checkSignature(fullXml);
+  try {
+    return sig.checkSignature(fullXml);
+  } catch {
+    // xml-crypto throws (rather than returning false) when the signature value doesn't match,
+    // so treat a thrown verification error the same as a failed check.
+    return false;
+  }
 };
 
 interface XmlSignatureLocation {
@@ -127,10 +131,12 @@ export const signXml = (
   if (!isValidSamlSigningOptions(options)) throw new Error("options.privateKey is required");
 
   const transforms = options.xmlSignatureTransforms || defaultTransforms;
-  const sig = new xmlCrypto.SignedXml();
+  const sig = new xmlCrypto.SignedXml({
+    privateKey: options.privateKey,
+    canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#"
+  });
   sig.signatureAlgorithm = algorithms.getSigningAlgorithm(options.signatureAlgorithm);
-  sig.addReference(xpath, transforms, algorithms.getDigestAlgorithm(options.digestAlgorithm));
-  sig.signingKey = options.privateKey;
+  sig.addReference({ xpath, transforms, digestAlgorithm: algorithms.getDigestAlgorithm(options.digestAlgorithm) });
   sig.computeSignature(xml, {
     location,
   });

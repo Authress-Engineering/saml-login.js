@@ -631,9 +631,7 @@ class SamlLogin {
     return { profile, loggedOut: false };
   }
 
-  private checkTimestampsValidityError(notBefore: string, notOnOrAfter: string, maxTimeLimitMs?: number, acceptedClockSkewMs = -1) {
-    if (acceptedClockSkewMs == -1) return null;
-
+  private checkTimestampsValidityError(notBefore: string, notOnOrAfter: string, maxTimeLimitMs?: number, acceptedClockSkewMs = 60000) {
     const nowMs = new Date().getTime();
 
     if (notBefore) {
