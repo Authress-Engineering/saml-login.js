@@ -203,21 +203,19 @@ describe('saml signature round trip characterization', function () {
       expect(result.profile?.nameID).to.eql(ORIGINAL_NAME_ID);
     });
 
-    it('[will change in phase 8b] validateSignature throws "Unsupported crypto operation" for an Ed25519 certificate', () => {
-      expect(() => validateSignatureOnRoot(signResponse('sha256'), [ED25519_CERTIFICATE_PEM]))
-        .to.throw('Unsupported crypto operation')
-        .with.property('code', 'ERR_CRYPTO_UNSUPPORTED_OPERATION');
+    it('[will change in phase 8b] validateSignature returns false for an Ed25519 certificate', () => {
+      expect(validateSignatureOnRoot(signResponse('sha256'), [ED25519_CERTIFICATE_PEM])).to.eql(false);
     });
 
-    it('[will change in phase 8b] validatePostResponse rejects an Ed25519 certificate with the raw ERR_CRYPTO_UNSUPPORTED_OPERATION error instead of InvalidSignature', async () => {
+    it('[will change in phase 8b] validatePostResponse rejects an Ed25519 certificate with InvalidSignature "Invalid signature"', async () => {
       const rejection = await captureRejection(() => validate(signResponse('sha256'), ED25519_CERTIFICATE_PEM));
-      expect(rejection.code).to.eql('ERR_CRYPTO_UNSUPPORTED_OPERATION');
-      expect(rejection.message).to.eql('Unsupported crypto operation');
+      expect(rejection.code).to.eql('InvalidSignature');
+      expect(rejection.message).to.eql('Invalid signature');
     });
 
-    it('[will change in phase 8b] an Ed25519 certificate ahead of the matching RSA certificate aborts verification with the raw error', async () => {
-      const rejection = await captureRejection(() => validate(signResponse('sha256'), [ED25519_CERTIFICATE_PEM, RSA_A_CERTIFICATE_PEM]));
-      expect(rejection.code).to.eql('ERR_CRYPTO_UNSUPPORTED_OPERATION');
+    it('[will change in phase 8b] an Ed25519 certificate does not mask the matching RSA certificate after it in the same array', async () => {
+      const result = await validate(signResponse('sha256'), [ED25519_CERTIFICATE_PEM, RSA_A_CERTIFICATE_PEM]);
+      expect(result.profile?.nameID).to.eql(ORIGINAL_NAME_ID);
     });
 
     it('[will change in phase 8b] an Ed25519 certificate after the matching RSA certificate is never reached and verification succeeds', async () => {
@@ -254,17 +252,17 @@ describe('saml signature round trip characterization', function () {
   });
 
   describe('malformed certificate', () => {
-    const malformedCases: Array<{ label: string; certificate: string; expectedCode: string; expectedMessage: string }> = [
-      { label: 'PEM armor around non base64 text', certificate: '-----BEGIN CERTIFICATE-----\n!!!not-base64!!!\n-----END CERTIFICATE-----', expectedCode: 'ERR_OSSL_UNSUPPORTED', expectedMessage: 'error:1E08010C:DECODER routines::unsupported' },
-      { label: 'bare non base64 text without armor', certificate: 'not-a-certificate', expectedCode: 'ERR_OSSL_UNSUPPORTED', expectedMessage: 'error:1E08010C:DECODER routines::unsupported' },
-      { label: 'bare base64 text that is not a DER certificate', certificate: 'AAAAAAAAAAAAAAAAAAAAAAAA', expectedCode: 'ERR_OSSL_ASN1_WRONG_TAG', expectedMessage: 'error:068000A8:asn1 encoding routines::wrong tag' },
+    const malformedCases: Array<{ label: string; certificate: string }> = [
+      { label: 'PEM armor around non base64 text', certificate: '-----BEGIN CERTIFICATE-----\n!!!not-base64!!!\n-----END CERTIFICATE-----' },
+      { label: 'bare non base64 text without armor', certificate: 'not-a-certificate' },
+      { label: 'bare base64 text that is not a DER certificate', certificate: 'AAAAAAAAAAAAAAAAAAAAAAAA' },
     ];
 
-    malformedCases.forEach(({ label, certificate, expectedCode, expectedMessage }) => {
-      it(`[will change in phase 8b] validatePostResponse with ${label} leaks the raw OpenSSL error ${expectedCode} instead of InvalidCertificate`, async () => {
+    malformedCases.forEach(({ label, certificate }) => {
+      it(`[will change in phase 8b] validatePostResponse with ${label} rejects with InvalidSignature "Invalid signature" instead of InvalidCertificate`, async () => {
         const rejection = await captureRejection(() => validate(signResponse('sha256'), certificate));
-        expect(rejection.code).to.eql(expectedCode);
-        expect(rejection.message).to.eql(expectedMessage);
+        expect(rejection.code).to.eql('InvalidSignature');
+        expect(rejection.message).to.eql('Invalid signature');
       });
     });
   });
