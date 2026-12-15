@@ -30,6 +30,8 @@ jobs:
       run: node make.js setup
     - name: Run build
       run: yarn build
+    - name: Test
+      run: yarn test
     - name: Deploy to NPM
       if: github.ref != 'refs/heads/main' && github.event_name == 'push'
       # Version 11.5.1 or later is required for npm publish
