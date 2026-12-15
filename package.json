@@ -46,7 +46,7 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint --ext .ts \"**/*.ts\" --cache",
-    "test": "npm run lint && tsc -p tsconfig-test.json & mocha"
+    "test": "npm run lint && tsc -p tsconfig-test.json && mocha"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.15",
